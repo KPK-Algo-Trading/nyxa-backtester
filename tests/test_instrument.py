@@ -1,0 +1,175 @@
+import pytest
+
+from nyxa_backtester.instruments.instrument import Instrument
+from nyxa_backtester.instruments.registry import get_instrument
+
+
+# ---------------------------------------------------------------------------
+# Real registry data: EURUSD, XAUUSD
+# ---------------------------------------------------------------------------
+
+def test_eurusd_point_size_from_digits():
+    eur = get_instrument("EURUSD")
+    assert eur.digits == 5
+    assert eur.point_size == pytest.approx(0.00001)
+
+
+def test_eurusd_tick_value_is_static_usd_quote():
+    eur = get_instrument("EURUSD")
+    assert eur.quote_currency_is_usd is True
+    # 0.00001 * 100_000 = 1.0 USD per point per lot
+    assert eur.tick_value() == pytest.approx(1.0)
+    # price argument, if passed, is irrelevant for a USD-quote symbol
+    assert eur.tick_value(price=1.10) == pytest.approx(1.0)
+
+
+def test_eurusd_swap_weekday_multipliers():
+    eur = get_instrument("EURUSD")
+    # Mon, Tue, Wed, Thu, Fri, Sat, Sun
+    assert eur.swap_multiplier_for_weekday(0) == 1  # Mon
+    assert eur.swap_multiplier_for_weekday(1) == 1  # Tue
+    assert eur.swap_multiplier_for_weekday(2) == 3  # Wed -- triple swap
+    assert eur.swap_multiplier_for_weekday(3) == 1  # Thu
+    assert eur.swap_multiplier_for_weekday(4) == 1  # Fri
+    assert eur.swap_multiplier_for_weekday(5) == 0  # Sat -- market closed
+    assert eur.swap_multiplier_for_weekday(6) == 0  # Sun -- market closed
+
+
+def test_xauusd_point_size_from_digits():
+    xau = get_instrument("XAUUSD")
+    assert xau.digits == 2
+    assert xau.point_size == pytest.approx(0.01)
+
+
+def test_xauusd_tick_value_is_static_usd_quote():
+    xau = get_instrument("XAUUSD")
+    assert xau.quote_currency_is_usd is True
+    # 0.01 * 100 = 1.0 USD per point per lot
+    assert xau.tick_value() == pytest.approx(1.0)
+
+
+def test_get_instrument_unknown_symbol_raises():
+    with pytest.raises(KeyError):
+        get_instrument("NOTASYMBOL")
+
+
+# ---------------------------------------------------------------------------
+# tick_value: USD-base path (no real symbol filled in yet -- e.g. USDJPY --
+# so this uses a synthetic Instrument to test the logic now rather than
+# waiting until a real USD-base symbol is transcribed)
+# ---------------------------------------------------------------------------
+
+def _synthetic_usd_base_instrument(**overrides) -> Instrument:
+    defaults = dict(
+        symbol="USDXXX_TEST",
+        digits=3,
+        contract_size=100_000,
+        commission_per_lot_round_trip=4.0,
+        quote_currency_is_usd=False,
+    )
+    defaults.update(overrides)
+    return Instrument(**defaults)
+
+
+def test_usd_base_tick_value_requires_price():
+    inst = _synthetic_usd_base_instrument()
+    with pytest.raises(ValueError):
+        inst.tick_value()  # no price given -> must raise, not silently return a wrong number
+
+
+def test_usd_base_tick_value_converts_using_price():
+    # digits=3 -> point_size = 0.001; contract_size = 100_000
+    # at price=150.00 (e.g. a JPY-like quote level):
+    # tick_value = (0.001 * 100_000) / 150.00 = 100 / 150 = 0.6667 USD/point/lot
+    inst = _synthetic_usd_base_instrument()
+    assert inst.tick_value(price=150.00) == pytest.approx(100 / 150, rel=1e-6)
+
+
+def test_usd_base_tick_value_rejects_nonpositive_price():
+    inst = _synthetic_usd_base_instrument()
+    with pytest.raises(ValueError):
+        inst.tick_value(price=0)
+    with pytest.raises(ValueError):
+        inst.tick_value(price=-1.0)
+
+
+# ---------------------------------------------------------------------------
+# __post_init__ validation
+# ---------------------------------------------------------------------------
+
+def _minimal_valid_kwargs(**overrides) -> dict:
+    defaults = dict(
+        symbol="TEST",
+        digits=5,
+        contract_size=100_000,
+        commission_per_lot_round_trip=4.0,
+        quote_currency_is_usd=True,
+    )
+    defaults.update(overrides)
+    return defaults
+
+
+def test_valid_instrument_constructs_without_error():
+    inst = Instrument(**_minimal_valid_kwargs())
+    assert inst.symbol == "TEST"
+
+
+@pytest.mark.parametrize("digits", [0, -1, -5])
+def test_rejects_nonpositive_digits(digits):
+    with pytest.raises(ValueError):
+        Instrument(**_minimal_valid_kwargs(digits=digits))
+
+
+@pytest.mark.parametrize("contract_size", [0, -1, -100_000])
+def test_rejects_nonpositive_contract_size(contract_size):
+    with pytest.raises(ValueError):
+        Instrument(**_minimal_valid_kwargs(contract_size=contract_size))
+
+
+@pytest.mark.parametrize("volume_step", [0, -0.01])
+def test_rejects_nonpositive_volume_step(volume_step):
+    with pytest.raises(ValueError):
+        Instrument(**_minimal_valid_kwargs(volume_step=volume_step))
+
+
+@pytest.mark.parametrize("min_volume", [0, -0.01])
+def test_rejects_nonpositive_min_volume(min_volume):
+    with pytest.raises(ValueError):
+        Instrument(**_minimal_valid_kwargs(min_volume=min_volume))
+
+
+def test_rejects_max_volume_below_min_volume():
+    with pytest.raises(ValueError):
+        Instrument(**_minimal_valid_kwargs(min_volume=1.0, max_volume=0.5))
+
+
+def test_rejects_negative_commission():
+    with pytest.raises(ValueError):
+        Instrument(**_minimal_valid_kwargs(commission_per_lot_round_trip=-4.0))
+
+
+def test_allows_none_commission_as_explicit_placeholder():
+    # None is the deliberate "not yet filled in" placeholder -- must NOT raise,
+    # unlike a negative number, which is always wrong.
+    inst = Instrument(**_minimal_valid_kwargs(commission_per_lot_round_trip=None))
+    assert inst.commission_per_lot_round_trip is None
+
+
+def test_rejects_wrong_length_swap_weekday_multipliers():
+    with pytest.raises(ValueError):
+        Instrument(**_minimal_valid_kwargs(swap_weekday_multipliers=(1, 1, 1)))
+
+
+def test_rejects_negative_swap_weekday_multiplier():
+    with pytest.raises(ValueError):
+        Instrument(**_minimal_valid_kwargs(
+            swap_weekday_multipliers=(1, 1, -3, 1, 1, 0, 0)
+        ))
+
+
+def test_swap_multiplier_for_weekday_rejects_out_of_range():
+    inst = Instrument(**_minimal_valid_kwargs())
+    with pytest.raises(ValueError):
+        inst.swap_multiplier_for_weekday(7)
+    with pytest.raises(ValueError):
+        inst.swap_multiplier_for_weekday(-1)
