@@ -3,6 +3,7 @@
 Internal Python backtesting engine for FX/metals/index CFD strategies.
 
 ## Install
+You **only** need `src/nyxa_backtester folder` inside your folder in order for this library to work.
 `pip install -e .` or `pip install -r requirements.txt`
 
 ## Quick start
