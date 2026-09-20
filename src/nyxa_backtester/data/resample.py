@@ -10,7 +10,7 @@ def resample_data(df: pd.DataFrame, timeframe: str = '5min', drop_empty_bars: bo
     }
 
     if OHLCV_AGGREGATION_USER is not None:
-        OHLCV_AGGREGATION = OHLCV_AGGREGATION
+        OHLCV_AGGREGATION = OHLCV_AGGREGATION_USER
 
     available = {
         column: rule for column, rule in OHLCV_AGGREGATION.items()
