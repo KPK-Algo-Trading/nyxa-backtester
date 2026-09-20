@@ -27,6 +27,7 @@ def validate_data(
             print(f"  warning: dropping {dupe_count} duplicate timestamp(s)")
             df = df[~df.index.duplicated(keep='first')]
 
+    # --- Missing columns ---
     missing_cols = [c for c in price_columns if c not in df.columns]
     if missing_cols:
         print(f"  warning: missing expected column(s) {missing_cols}")

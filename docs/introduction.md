@@ -6,7 +6,6 @@ Internal Python backtesting engine for FX/metals/index CFD strategies.
 `pip install -e .` or `pip install -r requirements.txt`
 
 ## Quick start
-[10-15 line example: load data, define a strategy, run a backtest, print metrics]
 ```python
 from nyxa_backtester import *
 from pathlib import Path
