@@ -1,7 +1,7 @@
 import pytest
 
-from nyxa_backtester.instruments.instrument import Instrument
-from nyxa_backtester.instruments.registry import get_instrument
+from nyxa_backtester import Instrument
+from nyxa_backtester import get_instrument
 
 
 # ---------------------------------------------------------------------------
@@ -46,6 +46,32 @@ def test_xauusd_tick_value_is_static_usd_quote():
     assert xau.quote_currency_is_usd is True
     # 0.01 * 100 = 1.0 USD per point per lot
     assert xau.tick_value() == pytest.approx(1.0)
+
+
+def test_usdjpy_point_size_from_digits():
+    jpy = get_instrument("USDJPY")
+    assert jpy.digits == 3
+    assert jpy.point_size == pytest.approx(0.001)
+
+
+def test_usdjpy_tick_value_requires_price():
+    jpy = get_instrument("USDJPY")
+    assert jpy.quote_currency_is_usd is False
+    with pytest.raises(ValueError):
+        jpy.tick_value()  # USD-base symbol -- must not silently return a wrong number without a price
+
+
+def test_usdjpy_tick_value_converts_using_price():
+    jpy = get_instrument("USDJPY")
+    # point_size 0.001 * contract_size 100_000 = 100 (JPY per point per lot)
+    # converted to USD by dividing by price: 100 / 150.00 = 0.6667
+    assert jpy.tick_value(price=150.00) == pytest.approx(100 / 150.00, rel=1e-6)
+
+
+def test_usdjpy_swap_weekday_multipliers():
+    jpy = get_instrument("USDJPY")
+    assert jpy.swap_multiplier_for_weekday(2) == 3  # Wed -- triple swap, same convention as EURUSD
+    assert jpy.swap_multiplier_for_weekday(5) == 0  # Sat -- market closed
 
 
 def test_get_instrument_unknown_symbol_raises():

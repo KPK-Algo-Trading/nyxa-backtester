@@ -131,8 +131,9 @@ print(eur.swap_multiplier_for_weekday(2))  # 3 (Wednesday)
 |---|---|---|---|---|
 | EURUSD | 5 | 100,000 | Yes | $4/lot |
 | XAUUSD | 2 | 100 | Yes | $4/lot |
+| USDJPY | 3 | 100,000 | No (USD is base) | $4/lot |
 
-Remaining symbols (GBPUSD, AUDUSD, USDCAD, USDCHF, USDJPY, XAGUSD, US500,
+Remaining symbols (GBPUSD, AUDUSD, USDCAD, USDCHF, XAGUSD, US500,
 USTEC) are stubbed as commented-out placeholders in `registry.py`, to be
 filled in from their own MT5 spec screenshots.
 

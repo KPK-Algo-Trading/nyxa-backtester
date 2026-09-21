@@ -26,7 +26,19 @@ SYMBOL_REGISTRY: dict[str, Instrument] = {
     # "AUDUSD": Instrument(..., quote_currency_is_usd=True),
     # "USDCAD": Instrument(..., quote_currency_is_usd=False),
     # "USDCHF": Instrument(..., quote_currency_is_usd=False),
-    # "USDJPY": Instrument(..., quote_currency_is_usd=False),
+    "USDJPY": Instrument(
+        symbol="USDJPY",
+        digits=3,
+        contract_size=100_000,
+        commission_per_lot_round_trip=4,     # TODO: confirm -- same $4/lot as EURUSD/XAUUSD, or broker-specific?
+        quote_currency_is_usd=False,         # USDJPY: USD is the base, JPY is the quote/profit currency -> tick_value needs price
+        volume_step=0.01,
+        min_volume=0.01,
+        max_volume=500.0,
+        swap_long=-0.1,
+        swap_short=-0.6,
+        swap_weekday_multipliers=(1, 1, 3, 1, 1, 0, 0),
+    ),
     "XAUUSD": Instrument(
         symbol="XAUUSD",
         digits=2,

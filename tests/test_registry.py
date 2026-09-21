@@ -3,9 +3,10 @@ import pytest
 from nyxa_backtester import SYMBOL_REGISTRY, get_instrument
 
 
-def test_eurusd_and_xauusd_are_registered():
+def test_expected_symbols_are_registered():
     assert "EURUSD" in SYMBOL_REGISTRY
     assert "XAUUSD" in SYMBOL_REGISTRY
+    assert "USDJPY" in SYMBOL_REGISTRY
 
 
 def test_get_instrument_returns_matching_symbol():
@@ -13,6 +14,8 @@ def test_get_instrument_returns_matching_symbol():
     assert eur.symbol == "EURUSD"
     xau = get_instrument("XAUUSD")
     assert xau.symbol == "XAUUSD"
+    jpy = get_instrument("USDJPY")
+    assert jpy.symbol == "USDJPY"
 
 
 def test_get_instrument_unknown_symbol_raises_keyerror_with_message():
