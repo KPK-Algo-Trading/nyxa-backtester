@@ -1,7 +1,7 @@
 import pytest
 
-from nyxa_backtester import Instrument
-from nyxa_backtester import get_instrument
+from nyxa_backtester.instruments.instrument import Instrument
+from nyxa_backtester.instruments.registry import get_instrument
 
 
 # ---------------------------------------------------------------------------
@@ -33,6 +33,29 @@ def test_eurusd_swap_weekday_multipliers():
     assert eur.swap_multiplier_for_weekday(4) == 1  # Fri
     assert eur.swap_multiplier_for_weekday(5) == 0  # Sat -- market closed
     assert eur.swap_multiplier_for_weekday(6) == 0  # Sun -- market closed
+
+
+def test_eurusd_pnl_for_move_long():
+    eur = get_instrument("EURUSD")
+    # +50 pips = +500 points, 1 lot, tick_value=1.0 -> +500 USD
+    diff = 1.1050 - 1.1000
+    assert eur.pnl_for_move(diff, lots=1.0) == pytest.approx(500.0, abs=1e-6)
+
+
+def test_eurusd_pnl_for_move_short_uses_caller_supplied_sign():
+    eur = get_instrument("EURUSD")
+    # Caller passes (entry - exit) for a short so a favorable move is positive
+    diff = 1.1000 - 1.0950
+    assert eur.pnl_for_move(diff, lots=1.0) == pytest.approx(500.0, abs=1e-6)
+    # An unfavorable short move (price rose) comes out negative
+    diff_adverse = 1.1000 - 1.1050
+    assert eur.pnl_for_move(diff_adverse, lots=1.0) == pytest.approx(-500.0, abs=1e-6)
+
+
+def test_eurusd_pnl_for_move_scales_with_lots():
+    eur = get_instrument("EURUSD")
+    diff = 1.1050 - 1.1000
+    assert eur.pnl_for_move(diff, lots=2.0) == pytest.approx(1000.0, abs=1e-6)
 
 
 def test_xauusd_point_size_from_digits():
@@ -72,6 +95,21 @@ def test_usdjpy_swap_weekday_multipliers():
     jpy = get_instrument("USDJPY")
     assert jpy.swap_multiplier_for_weekday(2) == 3  # Wed -- triple swap, same convention as EURUSD
     assert jpy.swap_multiplier_for_weekday(5) == 0  # Sat -- market closed
+
+
+def test_usdjpy_pnl_for_move_requires_price():
+    jpy = get_instrument("USDJPY")
+    diff = 150.50 - 150.00
+    with pytest.raises(ValueError):
+        jpy.pnl_for_move(diff, lots=1.0)  # USD-base symbol -- must not silently return a wrong number
+
+
+def test_usdjpy_pnl_for_move_converts_using_price():
+    jpy = get_instrument("USDJPY")
+    diff = 150.50 - 150.00
+    # points_moved = 0.50/0.001 = 500; tick_value(150.50) = 100/150.50
+    expected = 500 * (100 / 150.50)
+    assert jpy.pnl_for_move(diff, lots=1.0, price=150.50) == pytest.approx(expected, rel=1e-6)
 
 
 def test_get_instrument_unknown_symbol_raises():
@@ -117,6 +155,12 @@ def test_usd_base_tick_value_rejects_nonpositive_price():
         inst.tick_value(price=0)
     with pytest.raises(ValueError):
         inst.tick_value(price=-1.0)
+
+
+def test_usd_base_pnl_for_move_requires_price():
+    inst = _synthetic_usd_base_instrument()
+    with pytest.raises(ValueError):
+        inst.pnl_for_move(price_diff=0.500, lots=1.0)
 
 
 # ---------------------------------------------------------------------------

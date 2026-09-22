@@ -19,6 +19,14 @@ def instruments_example():
     # own MT5 Swap rates table (not assumed universal, just true for these two)
     print(f"{eur.symbol} Wednesday swap multiplier: {eur.swap_multiplier_for_weekday(2)}")
 
+    # pnl_for_move: sign of price_diff passes straight through, so the caller
+    # picks the sign convention -- (exit-entry) for a long, (entry-exit) for a short
+    long_pnl = eur.pnl_for_move(1.1050 - 1.1000, lots=1.0)
+    print(f"{eur.symbol} pnl_for_move (long, +50 pips, 1 lot): {long_pnl:.2f} USD")
+
+    jpy_pnl = jpy.pnl_for_move(150.50 - 150.00, lots=1.0, price=150.50)
+    print(f"{jpy.symbol} pnl_for_move (long, +0.50, 1 lot, price=150.50): {jpy_pnl:.2f} USD")
+
     print("Registered symbols:", list(SYMBOL_REGISTRY.keys()))
 
 

@@ -74,6 +74,14 @@ Instrument.swap_multiplier_for_weekday(weekday: int) -> float
 # own price, since USD is the base. Raises ValueError if price is missing
 # or non-positive for a USD-base symbol.
 Instrument.tick_value(price: float | None = None) -> float
+
+# Account-currency (USD) P&L for a raw price move (e.g. exit - entry), for
+# `lots`. Sign of price_diff passes straight through -- direction (long/
+# short) is the caller's job: pass (exit-entry) for a long, (entry-exit)
+# for a short, so a favorable move always comes out positive. Built on
+# tick_value() internally, so it inherits the same USD-base price
+# requirement without a second place for that conversion logic to drift.
+Instrument.pnl_for_move(price_diff: float, lots: float, price: float | None = None) -> float
 ```
 
 #### Validation (`__post_init__`)
@@ -119,10 +127,12 @@ eur = get_instrument("EURUSD")
 print(eur.point_size)            # 1e-05
 print(eur.tick_value())          # 1.0 (USD per point per lot)
 print(eur.swap_multiplier_for_weekday(2))  # 3 (Wednesday)
+print(eur.pnl_for_move(1.1050 - 1.1000, lots=1.0))  # 500.0 (USD, long +50 pips)
 
 # USD-base symbol (once registered) needs a price:
 # usdjpy = get_instrument("USDJPY")
 # usdjpy.tick_value(price=150.00)
+# usdjpy.pnl_for_move(150.50 - 150.00, lots=1.0, price=150.50)
 ```
 
 ### Currently registered
@@ -146,3 +156,6 @@ filled in from their own MT5 spec screenshots.
   not just the common Wednesday=3x convention
 - USD-base vs USD-quote symbols are handled as genuinely different cases in
   `tick_value()`, not approximated with one formula
+- `pnl_for_move()` builds on `tick_value()` rather than re-deriving the
+  USD-base conversion, so P&L math and point-value math can't drift out of
+  sync with each other

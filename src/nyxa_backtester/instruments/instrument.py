@@ -101,3 +101,20 @@ class Instrument:
         if price <= 0:
             raise ValueError(f"{self.symbol}: price must be positive, got {price}")
         return (self.point_size * self.contract_size) / price
+
+    def pnl_for_move(self, price_diff: float, lots: float, price: float | None = None) -> float:
+        """Account-currency (USD) P&L for a raw price move of `price_diff`
+        (e.g. exit_price - entry_price), for `lots`.
+
+        Sign of price_diff is passed straight through, so direction
+        (long/short) is the caller's responsibility: for a long, pass
+        (exit_price - entry_price); for a short, pass (entry_price -
+        exit_price) so a favorable move comes out positive either way.
+
+        Built on tick_value() rather than re-deriving the USD-base
+        conversion here, so it inherits the same USD-quote/USD-base
+        asymmetry (price required for USD-base symbols) without a second
+        place for that logic to drift out of sync.
+        """
+        points_moved = price_diff / self.point_size
+        return points_moved * self.tick_value(price) * lots
