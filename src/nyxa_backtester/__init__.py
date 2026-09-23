@@ -19,3 +19,7 @@ from .execution.fills import (
     Exit,
     BarExit,
 )
+
+from .portfolio.broker import Broker
+
+from .reporting.metrics import *
