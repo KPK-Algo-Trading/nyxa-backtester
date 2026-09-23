@@ -23,3 +23,5 @@ from .execution.fills import (
 from .portfolio.broker import Broker
 
 from .reporting.metrics import *
+
+from .plots.metrics_plot import *

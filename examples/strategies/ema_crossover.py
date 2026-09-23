@@ -3,6 +3,8 @@ import pandas as pd
 import numpy as np
 from pathlib import Path
 
+import datetime as dt
+
 
 DATA_DIR = Path(__file__).parent.parent / "data"
 
@@ -34,14 +36,20 @@ def exit_condition(ema_20, ema_40, index) -> bool:
         return True
     return False
 
+def apply_swaps(broker: Broker, row) -> Broker:
+    if row.name.hour == 0 and row.name.minute == 0 and len(broker.get_all_positions()) == 1:
+        broker.apply_swap(1, row.name, row["close"])
+
+    return broker
 
 # Add swaps
 def backtest() -> Broker:
     data, EURUSD = get_data()
+    print(data.head())
     broker = Broker(100_000)
     length = len(data)-1
 
-    ema_20 = ema(data)
+    ema_20 = ema(data, 20)
     ema_40 = ema(data, 40)
 
     for current_bar in range(1, length):    
@@ -49,23 +57,24 @@ def backtest() -> Broker:
         next_bar = data.iloc[current_bar + 1]
 
         next_bar = data.iloc[current_bar+1]
-        SL = next_bar["open"]-0.1
-        TP = next_bar["open"]+0.1
+        SL = next_bar["open"]-0.05
+        TP = next_bar["open"]+0.05
 
         lots = round_lots(calculate_lots(EURUSD, next_bar['open'], SL), EURUSD)
 
         entry_cost = total_entry_exit_cost(EURUSD, lots, spread_points=row['spread'], slippage_points=5)
 
         if (entry_condition(ema_20, ema_40, current_bar)) and len(broker.get_all_positions()) == 0:
-            print(f"Otwarto pozycje {row.index}")
+            print(f"Otwarto pozycje {row.name}, koszt: {entry_cost}")
             broker.open_position(1, EURUSD, "long", lots, next_bar['open'], current_bar+1, SL, TP, entry_cost)
         if (exit_condition(ema_20, ema_40, current_bar)) and len(broker.get_all_positions()) == 1:
-            print(f"Zamknieto pozycje {row.index}")
+            print(f"Zamknieto pozycje {row.name}")
             broker.close_position(1, row['close'], current_bar, "crossover", 0.0)
 
-        broker.check_for_exits(current_bar, row['close'], 0.0, row['spread'])
-        broker.check_margin_call(row['close'], current_bar)
-        broker.record_equity(current_bar, row['close'])
+        broker = apply_swaps(broker, row)
+        broker.check_for_exits(EURUSD, current_bar, row['close'], 0.0, row['spread'])
+        broker.check_margin_call({"EURUSD" :row['close']}, current_bar)
+        broker.record_equity(current_bar, {"EURUSD" :row['close']})
 
     return broker
 
@@ -73,3 +82,6 @@ if __name__ == "__main__":
     broker = backtest()
     print(broker.equity_curve[-1])
     print(compute_metrics(broker, 252*24, 100_000))
+
+    ax = plot_equity_curve(broker=broker)
+    plt.show()

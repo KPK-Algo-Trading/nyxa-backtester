@@ -35,7 +35,7 @@ def broker_example():
 
     # --- Mark-to-market: PURE, sums unrealized P&L across BOTH positions, doesn't change equity ---
     next_close = data.iloc[entry_bar_index + 1]["close"]
-    mtm = broker.mark_to_market_equity(next_close)
+    mtm = broker.mark_to_market_equity({"EURUSD": next_close, "USDJPY": 150.0})
     print(f"Mark-to-market at next EURUSD close ({next_close:.5f}): {mtm:.2f} "
           f"(realized equity unchanged: {broker.equity:.2f})")
 
@@ -45,7 +45,7 @@ def broker_example():
     print(f"[id=1] Swap on {trade_date}: {swap_amount_eur:.4f} USD, equity now: {broker.equity:.2f}")
 
     # --- check_margin_call: no-op here since equity is healthy ---
-    triggered = broker.check_margin_call(current_price=next_close, bar_index=entry_bar_index + 1)
+    triggered = broker.check_margin_call(current_prices={"EURUSD": next_close, "USDJPY": 150.0}, bar_index=entry_bar_index + 1)
     print(f"Margin call triggered: {triggered} (expected False -- equity is healthy)")
 
     # --- Close position 1, leave position 2 open ---
