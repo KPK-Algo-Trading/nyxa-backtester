@@ -25,3 +25,5 @@ from .portfolio.broker import Broker
 from .reporting.metrics import *
 
 from .plots.metrics_plot import *
+
+from .reporting.monte_carlo import generate_monte_carlo_paths

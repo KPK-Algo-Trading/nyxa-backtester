@@ -13,6 +13,8 @@ class Position:
     entry_bar_index: int
     stop_loss: float
     take_profit: float
+    entry_cost: float
+    swap_costs: float
 
 @dataclass
 class ClosedTrade:
@@ -25,6 +27,7 @@ class ClosedTrade:
     exit_bar_index: int
     exit_type: str          # "stop", "take_profit", "margin_call" or user defined
     pnl: float
+
 
 class Broker:
     """
@@ -112,7 +115,9 @@ class Broker:
             entry_price=entry_price,
             entry_bar_index=entry_bar_index,
             stop_loss=stop_loss,
-            take_profit=take_profit
+            take_profit=take_profit,
+            entry_cost=entry_cost,
+            swap_costs=0.0,
             )})
 
     def _unrealized_pnl(self, position_id: int, current_price: float) -> float:
@@ -177,7 +182,7 @@ class Broker:
             exit_price=exit_price,
             exit_bar_index=exit_bar_index,
             exit_type=exit_type,
-            pnl=pnl - exit_cost,
+            pnl=pnl - exit_cost - pos.entry_cost + pos.swap_costs,
         )
         self.closed_trades.append(trade)
         del self.positions[position_id]
@@ -195,6 +200,7 @@ class Broker:
 
         amount = swap_cost(pos.instrument, pos.lots, pos.direction, trade_date, price=price)
         self.equity += amount
+        self.positions[position_id].swap_costs += amount
         return amount
 
     def check_margin_call(self, current_prices: dict[str, float], bar_index: int) -> bool:
@@ -244,7 +250,7 @@ class Broker:
                 exit_price=exit_price,
                 exit_bar_index=bar_index,
                 exit_type="margin_call",
-                pnl=realized_pnl,
+                pnl=realized_pnl - pos.entry_cost + pos.swap_costs,
             ))
             del self.positions[id]
 
@@ -290,7 +296,7 @@ class Broker:
 
             if position.direction == "long":
                 if bid >= position.take_profit:
-                    self.close_position(id, bid, bar_index, "take_profit", exit_cost=exit_costs)
+                    self.close_position(id, position.take_profit, bar_index, "take_profit", exit_cost=exit_costs)
                     continue
                 if bid <= position.stop_loss:
                     self.close_position(id, bid, bar_index, "stop_loss", exit_cost=exit_costs)
@@ -298,7 +304,7 @@ class Broker:
 
             if position.direction == "short":
                 if ask <= position.take_profit:
-                    self.close_position(id, ask, bar_index, "take_profit", exit_cost=exit_costs)
+                    self.close_position(id, position.take_profit, bar_index, "take_profit", exit_cost=exit_costs)
                     continue
                 if ask >= position.stop_loss:
                     self.close_position(id, ask, bar_index, "stop_loss", exit_cost=exit_costs)

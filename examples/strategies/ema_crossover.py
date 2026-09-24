@@ -83,5 +83,17 @@ if __name__ == "__main__":
     print(broker.equity_curve[-1])
     print(compute_metrics(broker, 252*24, 100_000))
 
-    ax = plot_equity_curve(broker=broker)
+    # ax = plot_equity_curve(broker=broker)
+    # plt.show()
+
+    monte_carlo = generate_monte_carlo_paths(broker=broker, initial_equity=100_000, paths=1000, method="bootstrap")
+
+    fig, axes = plt.subplots(2, 2, figsize=(14, 8), constrained_layout=True)
+
+    plot_equity_curve(broker, ax=axes[0, 0])
+    plot_monte_carlo(monte_carlo, ax=axes[0, 1])
+    plot_final_equity_distribution(monte_carlo, ax=axes[1, 0])
+    plot_max_drawdown_distribution(monte_carlo, ax=axes[1, 1])
+
+    plt.tight_layout()
     plt.show()
