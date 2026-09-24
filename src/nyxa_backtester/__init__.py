@@ -20,6 +20,9 @@ from .execution.fills import (
     BarExit,
 )
 
+from .indicators.base import *
+from .plots.indicators_base import *
+
 from .portfolio.broker import Broker
 
 from .reporting.metrics import *
