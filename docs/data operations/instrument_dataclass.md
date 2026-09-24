@@ -2,7 +2,7 @@
 
 ## Instruments
 
-Static, per-symbol facts needed for cost and fill math (`instruments/instrument.py`),
+Static, per-symbol facts needed for cost, fill, and margin math (`instruments/instrument.py`),
 and a manually-populated lookup of them by symbol (`instruments/registry.py`).
 
 Values are transcribed by hand from each broker's MT5 Specification panel
@@ -10,7 +10,10 @@ Values are transcribed by hand from each broker's MT5 Specification panel
 Swap rates table) -- not inferred or loaded from a CSV, since a stray bad
 value in a data file has silently corrupted results before. Commission is
 NOT in MT5's spec panel; it's an account-level fee, filled in separately per
-symbol from the broker's fee schedule.
+symbol from the broker's fee schedule. Leverage isn't in MT5's spec panel
+either, and is normally an account-level setting rather than per-symbol --
+it lives on `Instrument` anyway so a broker that caps specific instruments
+(gold, exotics, indices) below the account default can still be represented.
 
 **Assumes a USD account currency.** Every currently-registered symbol either
 quotes in USD or has USD as its base. Non-USD account currency, and cross
@@ -39,13 +42,19 @@ class Instrument:
     swap_long: float = 0.0                 # MT5 "Swap long", in points, base per-night rate (long side)
     swap_short: float = 0.0                # MT5 "Swap short", in points, base per-night rate (short side)
     swap_weekday_multipliers: tuple[float, ...] = (1, 1, 1, 1, 1, 0, 0)  # (Mon, Tue, Wed, Thu, Fri, Sat, Sun)
+    leverage: float | None = None          # e.g. 30.0 for 1:30. None = not modeled -- required_margin() raises.
 ```
 
 `commission_per_lot_round_trip=None` is a deliberate placeholder, distinct
 from `0.0`. `None` means "not filled in yet" and will raise loudly the
 moment something tries to use it in a cost calculation; `0.0` would mean
 "confirmed zero cost" and silently understate results if left unfilled by
-mistake.
+mistake. `leverage=None` follows the same convention: it means "not
+modeled for this instrument," and `required_margin()` raises rather than
+silently skipping the margin constraint. Every prior version's behavior
+(no leverage field at all) is exactly what `leverage=None` reproduces, so
+existing `Instrument(...)` call sites that don't pass `leverage=` are
+unaffected.
 
 `swap_weekday_multipliers` stores all 7 weekday multipliers explicitly
 (rather than a single "which day is triple-swap" flag), so a broker doing
@@ -82,6 +91,16 @@ Instrument.tick_value(price: float | None = None) -> float
 # tick_value() internally, so it inherits the same USD-base price
 # requirement without a second place for that conversion logic to drift.
 Instrument.pnl_for_move(price_diff: float, lots: float, price: float | None = None) -> float
+
+# Account-currency (USD) margin required to open `lots` at `price`.
+# contract_size is always denominated in the BASE currency's own units
+# (100_000 EUR for EURUSD, 100_000 USD for USDJPY). Converting that into a
+# USD notional needs `price` only when the base currency ISN'T already USD
+# -- i.e. when quote_currency_is_usd is True (EURUSD, XAUUSD). This is the
+# OPPOSITE of which side needs `price` in tick_value() -- don't conflate
+# the two. Raises ValueError if leverage is None or <= 0, or if price is
+# required but missing/non-positive.
+Instrument.required_margin(lots: float, price: float | None = None) -> float
 ```
 
 #### Validation (`__post_init__`)
@@ -98,6 +117,7 @@ silently into a backtest:
 - `commission_per_lot_round_trip < 0` (`None` is allowed -- see above)
 - `swap_weekday_multipliers` not exactly 7 entries
 - any `swap_weekday_multipliers` entry `< 0`
+- `leverage <= 0` (`None` is allowed -- see above)
 
 ### `registry.py`
 
@@ -109,14 +129,18 @@ in a CSV row.
 
 ```python
 SYMBOL_REGISTRY: dict[str, Instrument] = {
-    "EURUSD": Instrument(...),
-    "XAUUSD": Instrument(...),
+    "EURUSD": Instrument(..., leverage=30.0),
+    "XAUUSD": Instrument(..., leverage=20.0),  # gold capped lower than FX majors
     # remaining symbols added as their MT5 specs are transcribed
 }
 
 def get_instrument(symbol: str) -> Instrument:
     ...  # raises KeyError with the symbol name if not registered
 ```
+
+Every currently-registered symbol has a placeholder `leverage` value
+(flagged `# TODO: confirm` inline) -- replace these with the account's
+actual leverage before relying on `required_margin()` for anything real.
 
 ### Example script
 
@@ -128,20 +152,23 @@ print(eur.point_size)            # 1e-05
 print(eur.tick_value())          # 1.0 (USD per point per lot)
 print(eur.swap_multiplier_for_weekday(2))  # 3 (Wednesday)
 print(eur.pnl_for_move(1.1050 - 1.1000, lots=1.0))  # 500.0 (USD, long +50 pips)
+print(eur.required_margin(lots=1.0, price=1.10))    # 3_666.67 (USD, at 1:30 leverage)
 
-# USD-base symbol (once registered) needs a price:
-# usdjpy = get_instrument("USDJPY")
-# usdjpy.tick_value(price=150.00)
-# usdjpy.pnl_for_move(150.50 - 150.00, lots=1.0, price=150.50)
+# USD-base symbol needs price for tick_value/pnl_for_move, but NOT for
+# required_margin (opposite branches -- see required_margin's docstring):
+usdjpy = get_instrument("USDJPY")
+usdjpy.tick_value(price=150.00)
+usdjpy.pnl_for_move(150.50 - 150.00, lots=1.0, price=150.50)
+usdjpy.required_margin(lots=1.0)  # no price needed
 ```
 
 ### Currently registered
 
-| Symbol | Digits | Contract size | Quote is USD | Commission |
-|---|---|---|---|---|
-| EURUSD | 5 | 100,000 | Yes | $4/lot |
-| XAUUSD | 2 | 100 | Yes | $4/lot |
-| USDJPY | 3 | 100,000 | No (USD is base) | $4/lot |
+| Symbol | Digits | Contract size | Quote is USD | Commission | Leverage |
+|---|---|---|---|---|---|
+| EURUSD | 5 | 100,000 | Yes | $4/lot | 1:30 (placeholder) |
+| XAUUSD | 2 | 100 | Yes | $4/lot | 1:20 (placeholder) |
+| USDJPY | 3 | 100,000 | No (USD is base) | $4/lot | 1:30 (placeholder) |
 
 Remaining symbols (GBPUSD, AUDUSD, USDCAD, USDCHF, XAGUSD, US500,
 USTEC) are stubbed as commented-out placeholders in `registry.py`, to be
@@ -152,10 +179,22 @@ filled in from their own MT5 spec screenshots.
   either they're transcribed from a real broker spec, or construction fails
 - `commission_per_lot_round_trip=None` fails loudly the moment it's used,
   rather than a `0.0` default silently understating costs
+- `leverage=None` follows the same convention -- `required_margin()` fails
+  loudly rather than silently treating margin as unconstrained
 - `swap_weekday_multipliers` supports any broker's real swap-rate table,
   not just the common Wednesday=3x convention
 - USD-base vs USD-quote symbols are handled as genuinely different cases in
-  `tick_value()`, not approximated with one formula
+  both `tick_value()` and `required_margin()` -- and each needs `price` on
+  the OPPOSITE branch from the other, which is documented explicitly on
+  both methods rather than left to be rediscovered by a bug
 - `pnl_for_move()` builds on `tick_value()` rather than re-deriving the
   USD-base conversion, so P&L math and point-value math can't drift out of
   sync with each other
+
+## Known gap: `required_margin()` isn't wired into `Broker` yet
+`Instrument.required_margin()` exists and is tested, but `Broker.open_position()`
+does not call it -- opening a position today is unconstrained by leverage or
+available margin, exactly as before this change. Wiring that in (rejecting
+an open when required margin exceeds free margin, and deciding whether
+"free margin" means realized equity or live floating equity across every
+open instrument) is a deliberate follow-up, not done here.

@@ -6,6 +6,12 @@ from .instrument import Instrument
 # be checked per symbol's own Swap rates table, not assumed to always be
 # Wednesday=3x.
 #
+# leverage is normally an ACCOUNT-level MT5 setting, not per-symbol -- the
+# 30.0 below is a placeholder (1:30, the EU/UK retail-FX regulatory cap)
+# applied uniformly. Replace it with your actual account leverage, and
+# override per-symbol only if your broker specifically caps an instrument
+# (gold, exotics, indices) below the account default.
+#
 # EURUSD and XAUUSD are filled in from spec screenshots; every other symbol
 # is a placeholder still to be transcribed the same way.
 SYMBOL_REGISTRY: dict[str, Instrument] = {
@@ -21,11 +27,12 @@ SYMBOL_REGISTRY: dict[str, Instrument] = {
         swap_long=-0.7,
         swap_short=-1.0,
         swap_weekday_multipliers=(1, 1, 3, 1, 1, 0, 0),  # Mon,Tue,Wed,Thu,Fri,Sat,Sun -- Wed=3x per EURUSD's spec table
+        leverage=100,  # TODO: confirm against your account's actual leverage
     ),
-    # "GBPUSD": Instrument(..., quote_currency_is_usd=True),
-    # "AUDUSD": Instrument(..., quote_currency_is_usd=True),
-    # "USDCAD": Instrument(..., quote_currency_is_usd=False),
-    # "USDCHF": Instrument(..., quote_currency_is_usd=False),
+    # "GBPUSD": Instrument(..., quote_currency_is_usd=True, leverage=30.0),
+    # "AUDUSD": Instrument(..., quote_currency_is_usd=True, leverage=30.0),
+    # "USDCAD": Instrument(..., quote_currency_is_usd=False, leverage=30.0),
+    # "USDCHF": Instrument(..., quote_currency_is_usd=False, leverage=30.0),
     "USDJPY": Instrument(
         symbol="USDJPY",
         digits=3,
@@ -38,6 +45,7 @@ SYMBOL_REGISTRY: dict[str, Instrument] = {
         swap_long=-0.1,
         swap_short=-0.6,
         swap_weekday_multipliers=(1, 1, 3, 1, 1, 0, 0),
+        leverage=30.0,  # TODO: confirm against your account's actual leverage
     ),
     "XAUUSD": Instrument(
         symbol="XAUUSD",
@@ -51,10 +59,11 @@ SYMBOL_REGISTRY: dict[str, Instrument] = {
         swap_long=-12.6,
         swap_short=-4.6,
         swap_weekday_multipliers=(1, 1, 3, 1, 1, 0, 0),
+        leverage=20.0,  # TODO: confirm -- gold is commonly capped lower than FX majors (e.g. 1:20 vs 1:30)
     ),
-    # "XAGUSD": Instrument(..., quote_currency_is_usd=True),
-    # "US500":  Instrument(..., quote_currency_is_usd=True),
-    # "USTEC":  Instrument(..., quote_currency_is_usd=True),
+    # "XAGUSD": Instrument(..., quote_currency_is_usd=True, leverage=20.0),
+    # "US500":  Instrument(..., quote_currency_is_usd=True, leverage=20.0),
+    # "USTEC":  Instrument(..., quote_currency_is_usd=True, leverage=20.0),
 }
 
 

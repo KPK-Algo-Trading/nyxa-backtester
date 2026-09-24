@@ -41,6 +41,16 @@ class Instrument:
         # doing something nonstandard -- e.g. splitting the weekend charge across two
         # days, or a symbol with a different rollover day -- is representable as-is,
         # not forced into the common-case assumption.
+    leverage: float | None = None
+        # e.g. 30.0 for 1:30, 100.0 for 1:100. None means "not modeled" --
+        # required_margin() raises if called without a leverage set, and no
+        # other method here reads this field, so leaving it None reproduces
+        # every prior version's behavior (no margin constraint) exactly.
+        # MT5 leverage is normally an ACCOUNT-level setting rather than
+        # per-symbol, so most callers will just set the same value across
+        # every registered Instrument -- it lives here only because some
+        # brokers do cap specific instruments (gold, exotics, indices)
+        # below the account's default.
 
     def __post_init__(self) -> None:
         if self.digits <= 0:
@@ -70,6 +80,8 @@ class Instrument:
                 f"{self.symbol}: swap_weekday_multipliers must all be >= 0, "
                 f"got {self.swap_weekday_multipliers}"
             )
+        if self.leverage is not None and self.leverage <= 0:
+            raise ValueError(f"{self.symbol}: leverage must be positive, got {self.leverage}")
 
     @property
     def point_size(self) -> float:
@@ -118,3 +130,43 @@ class Instrument:
         """
         points_moved = price_diff / self.point_size
         return points_moved * self.tick_value(price) * lots
+
+    def required_margin(self, lots: float, price: float | None = None) -> float:
+        """Account-currency (USD) margin required to open `lots` of this
+        instrument at `price`.
+
+        contract_size is always denominated in the BASE currency's own
+        units (e.g. 100_000 EUR for EURUSD, 100_000 USD for USDJPY -- MT5's
+        "Contract size" field never changes meaning). Converting
+        `lots * contract_size` into a USD notional therefore needs `price`
+        only when the base currency ISN'T already USD -- i.e. when
+        quote_currency_is_usd is True (EURUSD, XAUUSD: base is EUR/XAU).
+        For USD-base symbols (quote_currency_is_usd=False: USDJPY,
+        USDCAD), `lots * contract_size` is already a USD notional, so no
+        price is needed. This is the OPPOSITE of which side needs `price`
+        in tick_value() -- don't conflate the two.
+
+        Raises ValueError if leverage is None (not modeled for this
+        instrument) or <= 0, or if price is required but missing/invalid.
+        """
+        if self.leverage is None:
+            raise ValueError(
+                f"{self.symbol}: leverage is not set on this instrument -- "
+                f"required_margin() needs it (pass leverage=... when constructing "
+                f"the Instrument)"
+            )
+
+        if self.quote_currency_is_usd:
+            if price is None:
+                raise ValueError(
+                    f"{self.symbol}: required_margin() requires `price` for this "
+                    f"instrument (its base currency isn't USD, so contract_size "
+                    f"needs a price to convert to a USD notional)"
+                )
+            if price <= 0:
+                raise ValueError(f"{self.symbol}: price must be positive, got {price}")
+            notional_usd = lots * self.contract_size * price
+        else:
+            notional_usd = lots * self.contract_size
+
+        return notional_usd / self.leverage

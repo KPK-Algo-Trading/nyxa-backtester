@@ -58,6 +58,27 @@ def test_eurusd_pnl_for_move_scales_with_lots():
     assert eur.pnl_for_move(diff, lots=2.0) == pytest.approx(1000.0, abs=1e-6)
 
 
+def test_eurusd_required_margin_uses_price_since_base_isnt_usd():
+    eur = get_instrument("EURUSD")
+    assert eur.leverage is not None and eur.leverage > 0
+    # notional_usd = lots * contract_size * price = 1.0 * 100_000 * 1.10 = 110_000
+    # margin = notional_usd / leverage
+    assert eur.required_margin(lots=1.0, price=1.10) == pytest.approx(110_000 / eur.leverage, rel=1e-6)
+
+
+def test_eurusd_required_margin_requires_price():
+    eur = get_instrument("EURUSD")
+    with pytest.raises(ValueError):
+        eur.required_margin(lots=1.0)  # quote_currency_is_usd=True -- price needed to convert contract_size (EUR) to USD
+
+
+def test_eurusd_required_margin_scales_with_lots():
+    eur = get_instrument("EURUSD")
+    single = eur.required_margin(lots=1.0, price=1.10)
+    double = eur.required_margin(lots=2.0, price=1.10)
+    assert double == pytest.approx(single * 2)
+
+
 def test_xauusd_point_size_from_digits():
     xau = get_instrument("XAUUSD")
     assert xau.digits == 2
@@ -69,6 +90,13 @@ def test_xauusd_tick_value_is_static_usd_quote():
     assert xau.quote_currency_is_usd is True
     # 0.01 * 100 = 1.0 USD per point per lot
     assert xau.tick_value() == pytest.approx(1.0)
+
+
+def test_xauusd_required_margin_uses_its_own_leverage():
+    xau = get_instrument("XAUUSD")
+    assert xau.leverage is not None and xau.leverage > 0
+    # notional_usd = 1.0 * 100 * 2000.00 = 200_000; margin = notional_usd / leverage
+    assert xau.required_margin(lots=1.0, price=2000.00) == pytest.approx(200_000 / xau.leverage)
 
 
 def test_usdjpy_point_size_from_digits():
@@ -110,6 +138,19 @@ def test_usdjpy_pnl_for_move_converts_using_price():
     # points_moved = 0.50/0.001 = 500; tick_value(150.50) = 100/150.50
     expected = 500 * (100 / 150.50)
     assert jpy.pnl_for_move(diff, lots=1.0, price=150.50) == pytest.approx(expected, rel=1e-6)
+
+
+def test_usdjpy_required_margin_does_not_need_price():
+    """USDJPY's base currency IS USD, so contract_size (100_000) is already
+    a USD notional -- the opposite of tick_value(), which is the one that
+    needs price for this symbol."""
+    jpy = get_instrument("USDJPY")
+    assert jpy.leverage is not None and jpy.leverage > 0
+    # notional_usd = lots * contract_size = 1.0 * 100_000 = 100_000
+    expected = 100_000 / jpy.leverage
+    assert jpy.required_margin(lots=1.0) == pytest.approx(expected, rel=1e-6)
+    # passing a price anyway must not change the result or raise
+    assert jpy.required_margin(lots=1.0, price=150.00) == pytest.approx(expected, rel=1e-6)
 
 
 def test_get_instrument_unknown_symbol_raises():
@@ -161,6 +202,57 @@ def test_usd_base_pnl_for_move_requires_price():
     inst = _synthetic_usd_base_instrument()
     with pytest.raises(ValueError):
         inst.pnl_for_move(price_diff=0.500, lots=1.0)
+
+
+# ---------------------------------------------------------------------------
+# required_margin: leverage validation and both price-need branches
+# ---------------------------------------------------------------------------
+
+def _synthetic_usd_quote_instrument(**overrides) -> Instrument:
+    defaults = dict(
+        symbol="XXXUSD_TEST",
+        digits=5,
+        contract_size=100_000,
+        commission_per_lot_round_trip=4.0,
+        quote_currency_is_usd=True,
+    )
+    defaults.update(overrides)
+    return Instrument(**defaults)
+
+
+def test_leverage_defaults_to_none():
+    inst = _synthetic_usd_quote_instrument()
+    assert inst.leverage is None
+
+
+def test_required_margin_raises_if_leverage_not_set():
+    inst = _synthetic_usd_quote_instrument()  # leverage=None -- not passed
+    with pytest.raises(ValueError):
+        inst.required_margin(lots=1.0, price=1.10)
+
+
+def test_required_margin_usd_quote_needs_price_usd_base_does_not():
+    quote_usd = _synthetic_usd_quote_instrument(leverage=30.0)
+    with pytest.raises(ValueError):
+        quote_usd.required_margin(lots=1.0)  # price missing -- base currency isn't USD, can't convert notional
+
+    base_usd = _synthetic_usd_base_instrument(leverage=30.0)
+    # no price needed -- contract_size is already a USD notional
+    assert base_usd.required_margin(lots=1.0) == pytest.approx(100_000 / 30, rel=1e-6)
+
+
+def test_required_margin_rejects_nonpositive_price():
+    inst = _synthetic_usd_quote_instrument(leverage=30.0)
+    with pytest.raises(ValueError):
+        inst.required_margin(lots=1.0, price=0)
+    with pytest.raises(ValueError):
+        inst.required_margin(lots=1.0, price=-1.0)
+
+
+def test_required_margin_higher_leverage_means_lower_margin():
+    low_leverage = _synthetic_usd_quote_instrument(leverage=10.0)
+    high_leverage = _synthetic_usd_quote_instrument(leverage=100.0)
+    assert low_leverage.required_margin(lots=1.0, price=1.10) > high_leverage.required_margin(lots=1.0, price=1.10)
 
 
 # ---------------------------------------------------------------------------
@@ -243,3 +335,22 @@ def test_swap_multiplier_for_weekday_rejects_out_of_range():
         inst.swap_multiplier_for_weekday(7)
     with pytest.raises(ValueError):
         inst.swap_multiplier_for_weekday(-1)
+
+
+def test_allows_none_leverage_as_explicit_not_modeled_placeholder():
+    # None is the deliberate "leverage not modeled for this instrument"
+    # placeholder -- must NOT raise, and must reproduce every prior
+    # version's behavior (no margin constraint at all).
+    inst = Instrument(**_minimal_valid_kwargs(leverage=None))
+    assert inst.leverage is None
+
+
+@pytest.mark.parametrize("leverage", [0, -1, -30.0])
+def test_rejects_nonpositive_leverage(leverage):
+    with pytest.raises(ValueError):
+        Instrument(**_minimal_valid_kwargs(leverage=leverage))
+
+
+def test_accepts_positive_leverage():
+    inst = Instrument(**_minimal_valid_kwargs(leverage=30.0))
+    assert inst.leverage == pytest.approx(30.0)
