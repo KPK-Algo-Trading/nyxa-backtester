@@ -22,6 +22,7 @@ from .execution.fills import (
 
 from .indicators.base import *
 from .indicators.trend import *
+from .indicators.volatility import *
 
 from .plots.indicators_base import *
 
