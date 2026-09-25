@@ -21,6 +21,8 @@ from .execution.fills import (
 )
 
 from .indicators.base import *
+from .indicators.trend import *
+
 from .plots.indicators_base import *
 
 from .portfolio.broker import Broker

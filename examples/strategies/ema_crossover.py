@@ -17,9 +17,6 @@ def get_data()-> tuple[pd.DataFrame, Instrument]:
     print("Data loaded")
     return (data, EURUSD)
 
-def ema(df, window=20):
-    return df["close"].ewm(span=window, adjust=False).mean()
-
 def calculate_lots(instrument: Instrument, entry_price: float, stop_loss: float):
     risk_amount = 100.0
     stop_distance_points = abs(entry_price - stop_loss) / instrument.point_size
@@ -49,8 +46,8 @@ def backtest() -> Broker:
     broker = Broker(100_000)
     length = len(data)-1
 
-    ema_20 = ema(data, 20)
-    ema_40 = ema(data, 40)
+    ema_20 = calculate_ema(data['close'], 20)
+    ema_40 = calculate_ema(data['close'], 40)
 
     for current_bar in range(1, length):    
         row = data.iloc[current_bar]
