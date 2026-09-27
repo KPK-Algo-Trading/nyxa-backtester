@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 
 import numpy as np
+import pandas as pd
 
 from ..portfolio.broker import Broker, ClosedTrade
 
@@ -132,3 +133,15 @@ def compute_metrics(broker: Broker, bars_per_year: float, initial_equity: float)
         max_drawdown=max_dd,
         calmar=calmar,
     )
+
+def equity_rolling_volatility(broker: Broker, window: int = 20, annualize_factor: int | None = None, ddof: int = 1) -> pd.Series:
+    bar_idx, equity_vals = zip(*broker.equity_curve)
+    equity = pd.Series(equity_vals, index=pd.Index(bar_idx, name="bar_index"))
+
+    log_ret = np.log(equity / equity.shift(1)).replace([np.inf, -np.inf], np.nan)
+    vol = log_ret.rolling(window).std(ddof=ddof)
+
+    if annualize_factor:
+        vol = vol * np.sqrt(annualize_factor)
+
+    return vol

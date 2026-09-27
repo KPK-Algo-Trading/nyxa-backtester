@@ -92,5 +92,10 @@ if __name__ == "__main__":
     plot_final_equity_distribution(monte_carlo, ax=axes[1, 0])
     plot_max_drawdown_distribution(monte_carlo, ax=axes[1, 1])
 
+    equity_volatility = equity_rolling_volatility(broker, window=500, annualize_factor=252*24)
+    equity_volatility *= 100    # turning log returns back to %
+
+    ax2 = plot_portfolio_volatility(equity_volatility)
+
     plt.tight_layout()
     plt.show()

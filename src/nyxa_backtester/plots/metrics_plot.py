@@ -135,3 +135,17 @@ def plot_max_drawdown_distribution(
     ax.set_title("Maximum Drawdown Distribution")
 
     return ax
+
+def plot_portfolio_volatility(volatility: pd.Series, ax: Axes | None = None, label: str | None = None, figsize: tuple[int, int] = (10,5)) -> Axes:
+    if ax is None:
+        _, ax = plt.subplots(figsize=figsize)
+
+    ax.plot(volatility, label=label)
+    ax.set_xlabel("Bar index")
+    ax.set_ylabel("Volatility")
+    ax.set_title("Portfolio Volatility")
+
+    if label:
+        ax.legend()
+
+    return ax
