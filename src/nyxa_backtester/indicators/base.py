@@ -21,3 +21,9 @@ def vwap_bands(vwap: pd.Series, std: pd.Series, deviations: float = 2.0) -> tupl
     lower = vwap - deviations * std
 
     return upper, lower
+
+def keltner_channels(close: pd.Series, atr: pd.Series, ema_window: int = 20, k: float = 2.0,) -> tuple[pd.Series, pd.Series, pd.Series]:
+    middle = close.ewm(span=ema_window, adjust=False).mean()
+    band_width = k * atr
+
+    return (middle, middle + band_width, middle - band_width)
